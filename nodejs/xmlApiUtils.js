@@ -150,9 +150,8 @@ export function generateCardNewHash(params, sharedSecret) {
  * Generate authentication hash for Hosted Payment Page (HPP) requests
  * Hash blueprint: timestamp.merchantid.orderid.amount.currency
  *
- * Note: The HPP hash does NOT include PAYER_REF or other card storage parameters.
- * Those are separate fields in the HPP request, but not part of the hash calculation.
- * According to Global Payments HPP documentation, the hash is always the same 5 fields.
+ * The hash is timestamp.merchantid.orderid.amount.currency, and a card storage
+ * request (PAYER_REF and PMT_REF) adds .payerref.pmtref to it.
  *
  * @param {Object} params - Request parameters
  * @param {string} params.timestamp - Request timestamp
@@ -160,15 +159,18 @@ export function generateCardNewHash(params, sharedSecret) {
  * @param {string} params.orderId - Order ID
  * @param {string} params.amount - Amount in smallest currency unit
  * @param {string} params.currency - Currency code
+ * @param {string} [params.payerRef] - Payer reference for card storage
+ * @param {string} [params.paymentRef] - Payment method reference for card storage
  * @param {string} sharedSecret - Merchant shared secret
  * @returns {string} Authentication hash
  */
 export function generateHPPHash(params, sharedSecret) {
-    const { timestamp, merchantId, orderId, amount, currency } = params;
+    const { timestamp, merchantId, orderId, amount, currency, payerRef, paymentRef } = params;
 
-    // HPP hash is ALWAYS: timestamp.merchantid.orderid.amount.currency
-    // Even when using OFFER_SAVE_CARD and PAYER_REF, they are NOT included in the hash
-    const dataString = `${timestamp}.${merchantId}.${orderId}.${amount}.${currency}`;
+    let dataString = `${timestamp}.${merchantId}.${orderId}.${amount}.${currency}`;
+    if (payerRef !== undefined) {
+        dataString += `.${payerRef}.${paymentRef || ''}`;
+    }
 
     return generateSHA1Hash(dataString, sharedSecret);
 }
@@ -310,24 +312,32 @@ export function buildXMLRequest(requestData) {
     return builder.buildObject({ request: requestData });
 }
 
+const FREQUENCY_SCHEDULES = {
+    'weekly': 'weekly',
+    'monthly': 'monthly',
+    'quarterly': 'quarterly',
+    'yearly': 'yearly',
+    'annually': 'yearly'
+};
+
+/**
+ * Check a frequency against the schedules GP's scheduler accepts
+ *
+ * @param {string} frequency - Frequency from the request
+ * @returns {boolean} True if it maps to a schedule
+ */
+export function isSupportedFrequency(frequency) {
+    return typeof frequency === 'string' && Object.hasOwn(FREQUENCY_SCHEDULES, frequency.toLowerCase());
+}
+
 /**
  * Map frequency string to XML API schedule format
  *
- * @param {string} frequency - Frequency (weekly, bi-weekly, monthly, quarterly, yearly)
+ * @param {string} frequency - Frequency (weekly, monthly, quarterly, yearly)
  * @returns {string} XML API schedule macro
  */
 export function mapFrequencyToSchedule(frequency) {
-    const frequencyMap = {
-        'weekly': 'weekly',
-        'bi-weekly': '? * 6',  // Every Saturday (cron format)
-        'biweekly': '? * 6',
-        'monthly': 'monthly',
-        'quarterly': 'quarterly',
-        'yearly': 'yearly',
-        'annually': 'yearly'
-    };
-
-    return frequencyMap[frequency.toLowerCase()] || 'monthly';
+    return FREQUENCY_SCHEDULES[frequency.toLowerCase()] || 'monthly';
 }
 
 /**
@@ -337,6 +347,10 @@ export function mapFrequencyToSchedule(frequency) {
  * @returns {string} Formatted date (YYYYMMDD)
  */
 export function formatStartDate(date) {
+    // A YYYY-MM-DD string is a calendar date, so don't let the time zone move it
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return date.replace(/-/g, '');
+    }
     const d = typeof date === 'string' ? new Date(date) : date;
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');

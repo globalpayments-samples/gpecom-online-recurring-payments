@@ -119,21 +119,21 @@ Open the local URL printed by the PHP server.
 npm install
 npm start
 ```
-Open: http://localhost:8001
+Open: http://localhost:8000
 
 **.NET:**
 ```bash
 dotnet restore
 dotnet run
 ```
-Open: http://localhost:8006
+Open: http://localhost:8000
 
 **Java:**
 ```bash
 mvn clean package
 mvn cargo:run
 ```
-Open: http://localhost:8004
+Open: http://localhost:8000
 
 ### 4. Test a recurring payment setup
 
@@ -272,7 +272,9 @@ Creates a recurring payment schedule. Stores the customer and card in Card Stora
 }
 ```
 
-**Supported frequency values:** `Weekly`, `Bi-Weekly`, `Monthly`, `Quarterly`, `Annually`
+**Supported frequency values:** `Weekly`, `Monthly`, `Quarterly`, `Annually`
+
+Any other value gets a 400 `INVALID_FREQUENCY` before anything is charged. There is no bi-weekly option because GP's scheduler rejects bi-weekly schedules.
 
 ---
 

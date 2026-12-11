@@ -7,7 +7,7 @@
  * - Recurring payment setup with Payment Scheduler
  * - Customer and payment method storage
  * - StoredCredential implementation for recurring transactions
- * - Support for multiple billing frequencies (weekly, bi-weekly, monthly, quarterly, yearly)
+ * - Support for multiple billing frequencies (weekly, monthly, quarterly, yearly)
  */
 
 import express from 'express';
@@ -24,7 +24,8 @@ import {
     generateOrderId,
     generateHPPHash,
     generateHPPResponseHash,
-    convertToCents
+    convertToCents,
+    isSupportedFrequency
 } from './xmlApiUtils.js';
 
 // Load environment variables from .env file
@@ -175,7 +176,7 @@ app.post('/hpp-request', async (req, res) => {
         } = req.body;
 
         // Validate required fields
-        if (!amount || amount <= 0) {
+        if (!(Number(amount) > 0)) {
             return sendErrorResponse(res, 400, 'Valid amount is required', 'INVALID_AMOUNT');
         }
 
@@ -274,12 +275,16 @@ app.post('/hpp-recurring-request', async (req, res) => {
         } = req.body;
 
         // Validate required fields
-        if (!amount || amount <= 0) {
+        if (!(Number(amount) > 0)) {
             return sendErrorResponse(res, 400, 'Valid amount is required', 'INVALID_AMOUNT');
         }
 
         if (!frequency) {
             return sendErrorResponse(res, 400, 'Frequency is required for recurring payments', 'INVALID_FREQUENCY');
+        }
+
+        if (!isSupportedFrequency(frequency)) {
+            return sendErrorResponse(res, 400, 'Invalid frequency. Must be one of: weekly, monthly, quarterly, yearly', 'INVALID_FREQUENCY');
         }
 
         if (!start_date) {
@@ -296,13 +301,15 @@ app.post('/hpp-recurring-request', async (req, res) => {
         const payerRef = `CUS${timestampMs.substring(timestampMs.length - 10)}`;
         const paymentRef = `PMT${timestampMs.substring(timestampMs.length - 10)}`;
 
-        // Generate hash (HPP hash does NOT include payerRef - it's always just these 5 fields)
+        // A card storage request signs the payer and payment refs as well
         const hash = generateHPPHash({
             timestamp,
             merchantId: config.merchantId,
             orderId,
             amount: amountInCents,
-            currency
+            currency,
+            payerRef,
+            paymentRef
         }, config.sharedSecret);
 
         // Build HPP request with card storage parameters
@@ -324,7 +331,6 @@ app.post('/hpp-recurring-request', async (req, res) => {
             PAYER_REF: payerRef,
             PMT_REF: paymentRef,
             PAYER_EXIST: '0',  // New payer
-            VALIDATE_CARD_ONLY: '0',  // Process initial payment
 
             // Add recurring metadata as supplementary data
             HPP_SUPPLEMENTARY_DATA: JSON.stringify({
@@ -709,7 +715,7 @@ app.post('/hpp-recurring-response', async (req, res) => {
  * Request body parameters:
  * - amount (number, required): Payment amount in dollars
  * - currency (string, optional): Currency code (default: 'USD')
- * - frequency (string, required): Billing frequency (weekly, bi-weekly, monthly, quarterly, yearly)
+ * - frequency (string, required): Billing frequency (weekly, monthly, quarterly, yearly)
  * - start_date (string, required): Start date in ISO format (YYYY-MM-DD)
  * - first_name, last_name (string, required): Customer name
  * - email (string, required): Customer email
@@ -747,7 +753,7 @@ app.post('/recurring-setup', async (req, res) => {
         } = req.body;
 
         // Validate required fields
-        if (!amount || amount <= 0) {
+        if (!(Number(amount) > 0)) {
             return sendErrorResponse(res, 400, 'Valid amount is required', 'INVALID_AMOUNT');
         }
 
@@ -755,8 +761,16 @@ app.post('/recurring-setup', async (req, res) => {
             return sendErrorResponse(res, 400, 'Frequency is required', 'MISSING_FREQUENCY');
         }
 
+        if (!isSupportedFrequency(frequency)) {
+            return sendErrorResponse(res, 400, 'Invalid frequency. Must be one of: weekly, monthly, quarterly, yearly', 'INVALID_FREQUENCY');
+        }
+
         if (!start_date) {
             return sendErrorResponse(res, 400, 'Start date is required', 'MISSING_START_DATE');
+        }
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(start_date)) {
+            return sendErrorResponse(res, 400, 'Start date must be YYYY-MM-DD', 'INVALID_START_DATE');
         }
 
         if (!first_name || !last_name || !email) {
@@ -834,7 +848,7 @@ app.post('/recurring-setup', async (req, res) => {
  * - is_recurring (boolean, optional): Whether this is a recurring payment setup
  *
  * For recurring payments, also required:
- * - frequency (string): 'weekly', 'bi-weekly', 'monthly', 'quarterly', 'yearly'
+ * - frequency (string): 'weekly', 'monthly', 'quarterly', 'yearly'
  * - start_date (string): Start date in ISO format
  * - first_name, last_name, email, phone (string): Customer information
  * - billing_zip, city, state, country (string): Address information
@@ -869,7 +883,7 @@ app.post('/process-payment', async (req, res) => {
             return sendErrorResponse(res, 400, 'Payment token is required', 'MISSING_TOKEN');
         }
 
-        if (!amount || amount <= 0) {
+        if (!(Number(amount) > 0)) {
             return sendErrorResponse(res, 400, 'Valid amount is required', 'INVALID_AMOUNT');
         }
 
@@ -910,10 +924,8 @@ app.post('/process-payment', async (req, res) => {
                 return sendErrorResponse(res, 400, 'Customer information (first_name, last_name, email) is required for recurring payments', 'MISSING_CUSTOMER_INFO');
             }
 
-            // Validate frequency
-            const validFrequencies = ['weekly', 'bi-weekly', 'biweekly', 'monthly', 'quarterly', 'yearly', 'annually'];
-            if (!validFrequencies.includes(frequency.toLowerCase())) {
-                return sendErrorResponse(res, 400, `Invalid frequency. Must be one of: ${validFrequencies.join(', ')}`, 'INVALID_FREQUENCY');
+            if (!isSupportedFrequency(frequency)) {
+                return sendErrorResponse(res, 400, 'Invalid frequency. Must be one of: weekly, monthly, quarterly, yearly', 'INVALID_FREQUENCY');
             }
 
             console.log(`Processing recurring payment setup: ${frequency} starting ${start_date}`);
@@ -1009,7 +1021,7 @@ try {
         console.log('  ✓ Customer and payment method storage');
         console.log('  ✓ Payment Scheduler integration');
         console.log('  ✓ StoredCredential for recurring transactions');
-        console.log('  ✓ Multiple frequencies: weekly, bi-weekly, monthly, quarterly, yearly');
+        console.log('  ✓ Multiple frequencies: weekly, monthly, quarterly, yearly');
         console.log('='.repeat(60));
     });
 } catch (error) {

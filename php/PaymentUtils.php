@@ -94,8 +94,6 @@ class PaymentUtils
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $xmlRequest);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/xml']);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -173,8 +171,6 @@ class PaymentUtils
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $xmlRequest);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/xml']);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -266,8 +262,6 @@ class PaymentUtils
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $xmlRequest);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/xml']);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -335,6 +329,7 @@ class PaymentUtils
         $xml->addChild('scheduleref', $scheduleRef);
         $xml->addChild('transtype', 'auth');
         $xml->addChild('schedule', $schedule);
+        $xml->addChild('startdate', str_replace('-', '', $startDate));
         $xml->addChild('numtimes', (string)$numTimes);
         $xml->addChild('payerref', $payerRef);
         $xml->addChild('paymentmethod', $paymentMethodRef);
@@ -353,8 +348,6 @@ class PaymentUtils
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $xmlRequest);
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/xml']);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);

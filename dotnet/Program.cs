@@ -61,7 +61,7 @@ public class Program
             Console.WriteLine("  ✓ Customer and payment method storage");
             Console.WriteLine("  ✓ Payment Scheduler integration");
             Console.WriteLine("  ✓ StoredCredential for recurring transactions");
-            Console.WriteLine("  ✓ Multiple frequencies: weekly, bi-weekly, monthly, quarterly, yearly");
+            Console.WriteLine("  ✓ Multiple frequencies: weekly, monthly, quarterly, yearly");
             Console.WriteLine("============================================================");
             Console.WriteLine("");
         });
@@ -115,8 +115,9 @@ public class Program
                     });
                 }
 
-                var amount = jsonRequest["amount"].GetDecimal();
-                if (amount <= 0)
+                var amountElement = jsonRequest["amount"];
+                if (amountElement.ValueKind != System.Text.Json.JsonValueKind.Number ||
+                    !amountElement.TryGetDecimal(out var amount) || amount <= 0)
                 {
                     return Results.BadRequest(new {
                         success = false,
@@ -401,6 +402,48 @@ public class Program
                         error = new {
                             code = "MISSING_RECURRING_INFO",
                             details = "Amount, frequency, and start date are required"
+                        }
+                    });
+                }
+
+                var recurringAmount = jsonRequest["amount"];
+                if (recurringAmount.ValueKind != System.Text.Json.JsonValueKind.Number ||
+                    !recurringAmount.TryGetDecimal(out var recurringAmountValue) || recurringAmountValue <= 0)
+                {
+                    return Results.BadRequest(new {
+                        success = false,
+                        message = "Valid amount is required",
+                        error = new {
+                            code = "INVALID_AMOUNT",
+                            details = "Amount must be a number greater than zero"
+                        }
+                    });
+                }
+
+                var frequencyElement = jsonRequest["frequency"];
+                if (frequencyElement.ValueKind != System.Text.Json.JsonValueKind.String ||
+                    !XmlApiUtils.IsSupportedFrequency(frequencyElement.GetString()))
+                {
+                    return Results.BadRequest(new {
+                        success = false,
+                        message = "Invalid frequency. Must be one of: weekly, monthly, quarterly, yearly",
+                        error = new {
+                            code = "INVALID_FREQUENCY",
+                            details = "Invalid frequency. Must be one of: weekly, monthly, quarterly, yearly"
+                        }
+                    });
+                }
+
+                var startDateElement = jsonRequest["start_date"];
+                if (startDateElement.ValueKind != System.Text.Json.JsonValueKind.String ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(startDateElement.GetString() ?? "", @"^\d{4}-\d{2}-\d{2}$"))
+                {
+                    return Results.BadRequest(new {
+                        success = false,
+                        message = "Start date must be YYYY-MM-DD",
+                        error = new {
+                            code = "INVALID_START_DATE",
+                            details = "Start date must be YYYY-MM-DD"
                         }
                     });
                 }
